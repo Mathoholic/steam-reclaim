@@ -42,36 +42,71 @@ PROTECTED_APPIDS = frozenset(
 )
 
 
-def discover_steam_root(explicit: str | Path | None = None) -> Path | None:
-    if explicit:
-        root = Path(explicit).expanduser().resolve()
-        if (root / "steamapps" / "libraryfolders.vdf").is_file() or (
-            root / "config" / "libraryfolders.vdf"
-        ).is_file():
-            return root
-        if (root / "steamapps").is_dir():
-            return root
-        return None
+def _is_steam_root(path: Path) -> bool:
+    try:
+        resolved = path.expanduser().resolve()
+    except OSError:
+        resolved = path.expanduser()
+    return (resolved / "steamapps").is_dir() or (
+        resolved / "config" / "libraryfolders.vdf"
+    ).is_file()
+
+
+def label_for_steam_root(path: Path) -> str:
+    text = str(path)
+    if "com.valvesoftware.Steam" in text:
+        return "Flatpak Steam"
+    if "/.steam/" in text or text.endswith("/.steam/steam"):
+        return "Steam (symlink)"
+    return "Steam"
+
+
+def list_steam_candidates() -> list[SteamLibrary]:
+    """Return distinct existing Steam roots suitable for a landing-page list."""
+    found: list[SteamLibrary] = []
+    seen: set[str] = set()
+
+    def add(path: Path, label: str = "") -> None:
+        if not _is_steam_root(path):
+            return
+        try:
+            resolved = str(path.expanduser().resolve())
+        except OSError:
+            resolved = str(path.expanduser())
+        if resolved in seen:
+            return
+        seen.add(resolved)
+        found.append(
+            SteamLibrary(
+                path=resolved,
+                label=label or label_for_steam_root(Path(resolved)),
+            )
+        )
 
     env = os.environ.get("STEAM_RECLAIM_ROOT") or os.environ.get("SteamPath")
     if env:
-        found = discover_steam_root(env)
-        if found:
-            return found
+        add(Path(env), label="Steam (configured)")
 
     for candidate in CANDIDATE_ROOTS:
-        if not candidate.exists():
-            continue
-        # Prefer resolved real path (handles .steam/steam symlink)
+        if candidate.exists():
+            add(candidate)
+
+    return found
+
+
+def discover_steam_root(explicit: str | Path | None = None) -> Path | None:
+    if explicit:
+        root = Path(explicit).expanduser()
         try:
-            resolved = candidate.resolve()
+            root = root.resolve()
         except OSError:
-            resolved = candidate
-        if (resolved / "steamapps").is_dir() or (
-            resolved / "config" / "libraryfolders.vdf"
-        ).is_file():
-            return resolved
-    return None
+            pass
+        return root if _is_steam_root(root) else None
+
+    candidates = list_steam_candidates()
+    if not candidates:
+        return None
+    return Path(candidates[0].path)
 
 
 def libraryfolders_vdf(steam_root: Path) -> Path | None:

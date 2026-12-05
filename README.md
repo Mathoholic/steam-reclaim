@@ -43,11 +43,13 @@ steam-reclaim --clean
 steam-reclaim --clean --yes
 steam-reclaim --clean --yes --allow-possible-saves
 
-# GUI
+# GUI — pick a detected Steam library, review leftovers, then Delete selected…
 steam-reclaim --gui
-# or
-steam-reclaim-gui
+# or open a library directly
+steam-reclaim --gui --steam-root ~/.local/share/Steam
 ```
+
+The GUI uses a landing page of detected Steam installs (no path typing required). The results list is the non-destructive preview; **Delete selected…** asks for a specific confirmation. CLI `--clean` without `--yes` remains a dry-run for scripts.
 
 ## Safety
 

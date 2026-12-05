@@ -16,7 +16,13 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from steamreclaim.cleaner import clean_entries  # noqa: E402
-from steamreclaim.models import EntryKind, ReclaimEntry, SaveRisk, ScanResult  # noqa: E402
+from steamreclaim.models import (  # noqa: E402
+    EntryKind,
+    ReclaimEntry,
+    SaveRisk,
+    ScanResult,
+)
+from steamreclaim.paths import list_steam_candidates  # noqa: E402
 from steamreclaim.scanner import scan  # noqa: E402
 from steamreclaim.size import format_bytes  # noqa: E402
 
@@ -29,15 +35,6 @@ def _short_path(path: str) -> str:
     except OSError:
         pass
     return path
-
-
-def _looks_like_steam_root(path: str | None) -> bool:
-    if not path:
-        return False
-    root = Path(path).expanduser()
-    return (root / "steamapps").is_dir() or (
-        root / "config" / "libraryfolders.vdf"
-    ).is_file()
 
 
 class EntryRow(Adw.ActionRow):
@@ -64,35 +61,29 @@ class EntryRow(Adw.ActionRow):
         if self._risky:
             self.add_css_class("dim-label")
             self.set_title(entry.display_name)
-            self.set_subtitle(
-                f"Locked · may contain local saves · AppID {entry.appid}"
-            )
+            self.set_subtitle(f"Locked · possible local saves · {entry.appid}")
             lock = Gtk.Image.new_from_icon_name("system-lock-screen-symbolic")
-            lock.set_tooltip_text(
-                "Enable “Allow selecting prefixes…” below to unlock"
-            )
+            lock.set_tooltip_text("Unlock with Allow saves")
             self.add_prefix(lock)
             self.check.set_sensitive(False)
             self.add_suffix(self.check)
-            badge = Gtk.Label(label="Possible saves")
-            badge.add_css_class("warning")
-            badge.add_css_class("caption")
-            self.add_suffix(badge)
         else:
             self.check.set_sensitive(entry.reclaimable)
             self.add_prefix(self.check)
             self.set_title(entry.display_name)
-            self.set_subtitle(f"{kind} · AppID {entry.appid}")
+            self.set_subtitle(f"{kind} · {entry.appid}")
 
         open_btn = Gtk.Button.new_from_icon_name("folder-open-symbolic")
         open_btn.add_css_class("flat")
         open_btn.set_tooltip_text("Open folder")
         open_btn.set_valign(Gtk.Align.CENTER)
-        open_btn.connect("clicked", self._open_folder)
+        open_btn.connect(
+            "clicked",
+            lambda *_: Gio.AppInfo.launch_default_for_uri(
+                f"file://{entry.path}", None
+            ),
+        )
         self.add_suffix(open_btn)
-
-    def _open_folder(self, _button: Gtk.Button) -> None:
-        Gio.AppInfo.launch_default_for_uri(f"file://{self.entry.path}", None)
 
     def set_allow_risky(self, allow: bool) -> None:
         if not self._risky:
@@ -101,12 +92,12 @@ class EntryRow(Adw.ActionRow):
         if allow:
             self.remove_css_class("dim-label")
             self.set_subtitle(
-                f"Proton prefix · may contain saves · AppID {self.entry.appid}"
+                f"Proton prefix · possible saves · {self.entry.appid}"
             )
         else:
             self.add_css_class("dim-label")
             self.set_subtitle(
-                f"Locked · may contain local saves · AppID {self.entry.appid}"
+                f"Locked · possible local saves · {self.entry.appid}"
             )
             self.check.set_active(False)
         self._on_toggle()
@@ -115,14 +106,36 @@ class EntryRow(Adw.ActionRow):
 class SteamReclaimWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, steam_root: str | None = None):
         super().__init__(application=app, title="Steam Reclaim")
-        self.set_default_size(820, 620)
+        self.set_default_size(840, 640)
         self._rows: list[EntryRow] = []
+        self._all_orphans: list[ReclaimEntry] = []
         self._result: ScanResult | None = None
-        self._full_steam_path = ""
-        self._banner_mode = "none"  # none | missing | saves
+        self._steam_root_path = steam_root or ""
+        self._filter = "all"  # all | safe | locked
+        self._scanning = False
+        self._results_added = False
 
-        initial = steam_root or os.environ.get("STEAM_RECLAIM_ROOT") or ""
+        self._nav = Adw.NavigationView()
+        self._landing_page = self._build_landing_page()
+        self._results_page = self._build_results_page()
+        self._nav.add(self._landing_page)
 
+        toast = Adw.ToastOverlay()
+        toast.set_child(self._nav)
+        self._toast = toast
+        self.set_content(toast)
+
+        self._refresh_landing()
+
+        # Deep-link: valid steam root opens results immediately
+        if steam_root:
+            root = Path(steam_root).expanduser()
+            if (root / "steamapps").is_dir():
+                GLib.idle_add(self._open_library, str(root.resolve()))
+
+    # --- Landing ---------------------------------------------------------
+
+    def _build_landing_page(self) -> Adw.NavigationPage:
         header = Adw.HeaderBar()
         header.set_title_widget(
             Adw.WindowTitle(
@@ -130,241 +143,83 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
                 subtitle="Free leftover Proton data",
             )
         )
-        self._scan_btn = Gtk.Button(label="Scan")
-        self._scan_btn.add_css_class("suggested-action")
-        self._scan_btn.connect("clicked", self._on_scan)
-        header.pack_start(self._scan_btn)
 
-        self._select_btn = Gtk.Button(label="Select safe")
-        self._select_btn.add_css_class("flat")
-        self._select_btn.connect("clicked", self._on_select_safe)
-        header.pack_end(self._select_btn)
-
-        self._banner = Adw.Banner()
-        self._banner.set_revealed(False)
-        self._banner.connect("button-clicked", self._on_banner_clicked)
-
-        self._summary = Gtk.Label(
-            label="Find leftover Proton prefixes and shader caches"
-        )
-        self._summary.set_xalign(0)
-        self._summary.set_wrap(True)
-        self._summary.add_css_class("title-4")
-
-        self._detail = Gtk.Label(
-            label=(
-                "Pick the Steam folder that contains steamapps/, or leave "
-                "blank to auto-detect."
-            )
-        )
-        self._detail.set_xalign(0)
-        self._detail.set_wrap(True)
-        self._detail.add_css_class("dim-label")
-
-        self._path = Gtk.Entry()
-        self._path.set_placeholder_text(
-            "e.g. ~/.local/share/Steam  (must contain steamapps/)"
-        )
-        self._path.set_hexpand(True)
-        if initial:
-            self._set_path_display(initial)
-
-        browse_btn = Gtk.Button(label="Browse")
-        browse_btn.add_css_class("suggested-action")
-        browse_btn.connect("clicked", self._on_browse)
-
-        path_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        path_box.append(self._path)
-        path_box.append(browse_btn)
-
-        path_group = Adw.PreferencesGroup()
-        path_group.set_title("Steam library")
-        path_group.set_description(
-            "Native: ~/.local/share/Steam · "
-            "Flatpak: ~/.var/app/com.valvesoftware.Steam/.local/share/Steam"
+        self._landing_group = Adw.PreferencesGroup()
+        self._landing_group.set_title("Steam libraries")
+        self._landing_group.set_description(
+            "Choose a detected install. Scanning never deletes anything."
         )
 
-        path_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        path_wrap.append(path_group)
-        path_wrap.append(path_box)
+        self._browse_row = Adw.ActionRow()
+        self._browse_row.set_title("Other location…")
+        self._browse_row.set_subtitle("Pick a folder that contains steamapps/")
+        self._browse_row.set_activatable(True)
+        self._browse_row.add_prefix(
+            Gtk.Image.new_from_icon_name("folder-open-symbolic")
+        )
+        self._browse_row.connect(
+            "activated", lambda *_: self._on_browse_other()
+        )
 
-        self._list = Gtk.ListBox()
-        self._list.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._list.add_css_class("boxed-list")
-
-        self._status = Adw.StatusPage()
-        self._status.set_icon_name("folder-saved-search-symbolic")
-        self._status.set_title("No Steam library selected")
-        self._status.set_description(
-            "Browse to the folder that contains steamapps/, then click Scan."
+        self._landing_status = Adw.StatusPage(
+            icon_name="folder-saved-search-symbolic",
+            title="No Steam install found",
+            description=(
+                "Install Steam, or browse to the folder that contains "
+                "steamapps/."
+            ),
         )
         status_btn = Gtk.Button(label="Browse for Steam folder")
+        status_btn.add_css_class("pill")
         status_btn.add_css_class("suggested-action")
         status_btn.set_halign(Gtk.Align.CENTER)
-        status_btn.connect("clicked", self._on_browse)
-        self._status.set_child(status_btn)
+        status_btn.connect("clicked", lambda *_: self._on_browse_other())
+        self._landing_status.set_child(status_btn)
 
-        self._stack = Gtk.Stack()
-        self._stack.set_vexpand(True)
-        self._stack.add_named(self._status, "status")
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_min_content_height(140)
-        scroll.set_max_content_height(340)
-        scroll.set_propagate_natural_height(True)
-        scroll.set_child(self._list)
-        self._stack.add_named(scroll, "list")
-        self._stack.set_visible_child_name("status")
-
-        results_label = Gtk.Label(label="Reclaimable leftovers")
-        results_label.set_xalign(0)
-        results_label.add_css_class("heading")
-
-        self._allow_saves = Gtk.CheckButton(
-            label="Allow selecting prefixes that may contain local saves"
-        )
-        self._allow_saves.connect("toggled", self._on_allow_saves_toggled)
-        self._allow_saves.set_visible(False)
-
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(16)
-        content.set_margin_end(16)
-        content.append(self._summary)
-        content.append(self._detail)
-        content.append(path_wrap)
-        content.append(results_label)
-        content.append(self._stack)
-        content.append(self._allow_saves)
-
-        clamp = Adw.Clamp(maximum_size=900)
-        clamp.set_child(content)
-        clamp.set_vexpand(True)
-
-        mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        mid.append(self._banner)
-        mid.append(clamp)
-
-        self._selection = Gtk.Label(label="Selected: 0 · 0 B")
-        self._selection.set_xalign(0)
-        self._selection.add_css_class("dim-label")
-
-        self._dry_btn = Gtk.Button(label="Dry-run")
-        self._dry_btn.set_tooltip_text("Preview deletes — nothing is removed")
-        self._dry_btn.connect("clicked", lambda b: self._on_clean(b, dry_run=True))
-
-        self._delete_btn = Gtk.Button(label="Delete")
-        self._delete_btn.add_css_class("destructive-action")
-        self._delete_btn.connect(
-            "clicked", lambda b: self._on_clean(b, dry_run=False)
-        )
-
-        tip = Gtk.Label(label="Quit Steam before deleting prefixes.")
-        tip.add_css_class("caption")
-        tip.add_css_class("dim-label")
-
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        actions.set_margin_top(8)
-        actions.set_margin_bottom(8)
-        actions.set_margin_start(16)
-        actions.set_margin_end(16)
-        actions.append(self._selection)
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        actions.append(spacer)
-        actions.append(tip)
-        actions.append(self._dry_btn)
-        actions.append(self._delete_btn)
-
-        bottom = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        bottom.append(Gtk.Separator())
-        bottom.append(actions)
+        self._landing_stack = Gtk.Stack()
+        self._landing_stack.add_named(self._landing_status, "empty")
+        page = Adw.PreferencesPage()
+        page.add(self._landing_group)
+        other = Adw.PreferencesGroup()
+        other.add(self._browse_row)
+        page.add(other)
+        scroll = Gtk.ScrolledWindow(child=page, vexpand=True, hexpand=True)
+        self._landing_stack.add_named(scroll, "list")
+        self._landing_page_widget = page
 
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
-        toolbar.set_content(mid)
-        toolbar.add_bottom_bar(bottom)
+        toolbar.set_content(self._landing_stack)
 
-        toast = Adw.ToastOverlay()
-        toast.set_child(toolbar)
-        self._toast = toast
-        self.set_content(toast)
+        page = Adw.NavigationPage(child=toolbar, title="Steam Reclaim")
+        page.set_tag("landing")
+        return page
 
-        self._set_actions_enabled(False)
-        self._update_selection_summary()
+    def _refresh_landing(self) -> None:
+        # Clear previous candidate rows (keep group, re-add)
+        while row := self._landing_group.get_first_child():
+            self._landing_group.remove(row)
 
-        # Only auto-scan when the path already looks like Steam
-        if initial and _looks_like_steam_root(str(Path(initial).expanduser())):
-            GLib.idle_add(self._on_scan, self._scan_btn)
-        elif initial:
-            GLib.idle_add(self._show_bad_path_hint, initial)
+        candidates = list_steam_candidates()
+        if not candidates:
+            self._landing_stack.set_visible_child_name("empty")
+            return
 
-    def _show_bad_path_hint(self, path: str) -> bool:
-        self._set_path_display(path)
-        self._show_missing_steam(
-            f"“{_short_path(str(Path(path).expanduser()))}” does not look like "
-            "a Steam root (no steamapps/ folder)."
-        )
-        return False
+        self._landing_stack.set_visible_child_name("list")
+        for lib in candidates:
+            row = Adw.ActionRow()
+            row.set_title(lib.label or "Steam")
+            row.set_subtitle(_short_path(lib.path))
+            row.set_activatable(True)
+            row.add_prefix(
+                Gtk.Image.new_from_icon_name("applications-games-symbolic")
+            )
+            row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            path = lib.path
+            row.connect("activated", lambda _r, p=path: self._open_library(p))
+            self._landing_group.add(row)
 
-    def _set_path_display(self, path: str) -> None:
-        self._full_steam_path = path
-        self._path.set_text(_short_path(path))
-        self._path.set_tooltip_text(path)
-
-    def _steam_root(self) -> str | None:
-        text = self._path.get_text().strip()
-        if not text:
-            return None
-        if text.startswith("~/"):
-            return str(Path.home() / text[2:])
-        if text.startswith("~"):
-            return str(Path.home())
-        if self._full_steam_path and _short_path(self._full_steam_path) == text:
-            return self._full_steam_path
-        return text
-
-    def _set_actions_enabled(self, enabled: bool) -> None:
-        self._select_btn.set_sensitive(enabled)
-        self._dry_btn.set_sensitive(enabled)
-        self._delete_btn.set_sensitive(enabled)
-
-    def _clear_list(self) -> None:
-        while child := self._list.get_first_child():
-            self._list.remove(child)
-        self._rows.clear()
-
-    def _show_missing_steam(self, detail: str) -> None:
-        self._summary.set_label("Steam library not found")
-        self._detail.set_label(detail)
-        self._allow_saves.set_visible(False)
-        self._set_actions_enabled(False)
-        self._clear_list()
-        self._stack.set_visible_child_name("status")
-        self._status.set_icon_name("dialog-warning-symbolic")
-        self._status.set_title("Choose a Steam folder")
-        self._status.set_description(
-            "Select the install root that contains steamapps/. "
-            "Examples: ~/.local/share/Steam or the Flatpak Steam data directory."
-        )
-        self._banner_mode = "missing"
-        self._banner.set_revealed(True)
-        self._banner.set_title("This path is not a Steam library")
-        self._banner.set_button_label("Browse…")
-        self._update_selection_summary()
-
-    def _show_empty_ok(self) -> None:
-        self._stack.set_visible_child_name("status")
-        self._status.set_icon_name("emblem-ok-symbolic")
-        self._status.set_title("Nothing to reclaim")
-        self._status.set_description(
-            "No orphaned Proton prefixes or shader caches were found."
-        )
-        # Replace CTA with a simple rescan hint via invisible child clear
-        self._status.set_child(None)
-
-    def _on_browse(self, _button: Gtk.Button) -> None:
+    def _on_browse_other(self, *_args) -> None:
         dialog = Gtk.FileDialog(title="Select Steam root (contains steamapps/)")
 
         def on_chosen(dlg: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
@@ -377,63 +232,172 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
             path = folder.get_path()
             if not path:
                 return
-            self._set_path_display(path)
-            if _looks_like_steam_root(path):
-                self._on_scan(self._scan_btn)
-            else:
-                self._show_missing_steam(
-                    f"“{_short_path(path)}” has no steamapps/ folder. "
-                    "Pick the Steam root, not a random project directory."
+            if not (Path(path) / "steamapps").is_dir():
+                self._toast.add_toast(
+                    Adw.Toast.new(
+                        "That folder has no steamapps/. Pick the Steam root."
+                    )
                 )
+                return
+            self._open_library(path)
 
         dialog.select_folder(self, None, on_chosen)
 
-    def _on_banner_clicked(self, _banner: Adw.Banner) -> None:
-        if self._banner_mode == "missing":
-            self._on_browse(Gtk.Button())
-        elif self._banner_mode == "saves":
-            self._allow_saves.set_active(True)
+    # --- Results ---------------------------------------------------------
 
-    def _on_allow_saves_toggled(self, button: Gtk.CheckButton) -> None:
-        allow = button.get_active()
-        for row in self._rows:
-            row.set_allow_risky(allow)
-        self._refresh_banner()
-
-    def _refresh_banner(self) -> None:
-        if not self._result or self._result.steam_root is None:
-            return
-        risky = sum(
-            1
-            for e in self._result.reclaimable_entries
-            if e.save_risk == SaveRisk.POSSIBLE
+    def _build_results_page(self) -> Adw.NavigationPage:
+        header = Adw.HeaderBar()
+        self._results_title = Adw.WindowTitle(
+            title="Results", subtitle="Reclaimable leftovers"
         )
-        if risky and not self._allow_saves.get_active():
-            self._banner_mode = "saves"
-            self._banner.set_revealed(True)
-            self._banner.set_title(
-                f"{risky} prefix(es) locked — may contain local saves"
-            )
-            self._banner.set_button_label("Allow saves")
-        else:
-            self._banner_mode = "none"
-            self._banner.set_revealed(False)
-            self._banner.set_button_label("")
+        header.set_title_widget(self._results_title)
 
-    def _update_selection_summary(self) -> None:
-        selected = self._selected_entries()
-        total = sum(e.size_bytes for e in selected)
-        self._selection.set_label(
-            f"Selected: {len(selected)} · {format_bytes(total)}"
-        )
+        refresh = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+        refresh.set_tooltip_text("Scan again")
+        refresh.connect("clicked", lambda *_: self._rescan())
+        header.pack_start(refresh)
 
-    def _on_scan(self, _button: Gtk.Button) -> None:
-        self._summary.set_label("Scanning…")
-        self._detail.set_label("Looking for leftover Proton data…")
+        select_safe = Gtk.Button(label="Select safe")
+        select_safe.add_css_class("flat")
+        select_safe.connect("clicked", self._on_select_safe)
+        header.pack_end(select_safe)
+
+        self._banner = Adw.Banner()
         self._banner.set_revealed(False)
-        self._banner_mode = "none"
-        self._set_busy(True)
-        root = self._steam_root()
+        self._banner.set_button_label("Allow saves")
+        self._banner.connect(
+            "button-clicked", lambda *_: self._allow_saves.set_active(True)
+        )
+
+        self._summary = Gtk.Label(label="")
+        self._summary.set_xalign(0)
+        self._summary.add_css_class("title-4")
+        self._summary.set_wrap(True)
+
+        self._detail = Gtk.Label(label="")
+        self._detail.set_xalign(0)
+        self._detail.add_css_class("dim-label")
+        self._detail.set_wrap(True)
+
+        # Filter chips
+        self._filter_all = Gtk.ToggleButton(label="All", active=True)
+        self._filter_safe = Gtk.ToggleButton(label="Safe")
+        self._filter_locked = Gtk.ToggleButton(label="Locked")
+        self._filter_safe.set_group(self._filter_all)
+        self._filter_locked.set_group(self._filter_all)
+        for btn, name in (
+            (self._filter_all, "all"),
+            (self._filter_safe, "safe"),
+            (self._filter_locked, "locked"),
+        ):
+            btn.connect(
+                "toggled",
+                lambda b, n=name: self._on_filter(n) if b.get_active() else None,
+            )
+
+        filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        filters.append(self._filter_all)
+        filters.append(self._filter_safe)
+        filters.append(self._filter_locked)
+
+        self._list = Gtk.ListBox()
+        self._list.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._list.add_css_class("boxed-list")
+
+        self._results_status = Adw.StatusPage(
+            icon_name="emblem-ok-symbolic",
+            title="Nothing to reclaim",
+            description="No orphaned prefixes or shader caches found.",
+        )
+
+        self._results_stack = Gtk.Stack()
+        self._results_stack.add_named(self._results_status, "empty")
+        scroll = Gtk.ScrolledWindow(child=self._list, vexpand=True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._results_stack.add_named(scroll, "list")
+
+        self._spinner = Gtk.Spinner()
+        self._scan_label = Gtk.Label(label="Scanning…")
+        scan_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=12, valign=Gtk.Align.CENTER
+        )
+        scan_box.set_halign(Gtk.Align.CENTER)
+        scan_box.append(self._spinner)
+        scan_box.append(self._scan_label)
+        self._results_stack.add_named(scan_box, "scanning")
+
+        self._allow_saves = Gtk.CheckButton(
+            label="Allow selecting prefixes that may contain local saves"
+        )
+        self._allow_saves.connect("toggled", self._on_allow_saves)
+        self._allow_saves.set_visible(False)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        body.set_margin_top(12)
+        body.set_margin_bottom(12)
+        body.set_margin_start(16)
+        body.set_margin_end(16)
+        body.append(self._summary)
+        body.append(self._detail)
+        body.append(filters)
+        body.append(self._results_stack)
+        body.append(self._allow_saves)
+
+        clamp = Adw.Clamp(maximum_size=900, child=body)
+        clamp.set_vexpand(True)
+
+        mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        mid.append(self._banner)
+        mid.append(clamp)
+
+        self._selection = Gtk.Label(label="Selected: 0 · 0 B")
+        self._selection.add_css_class("dim-label")
+
+        self._delete_btn = Gtk.Button(label="Delete selected…")
+        self._delete_btn.add_css_class("destructive-action")
+        self._delete_btn.set_sensitive(False)
+        self._delete_btn.connect("clicked", self._on_delete)
+
+        tip = Gtk.Label(label="Quit Steam before deleting.")
+        tip.add_css_class("caption")
+        tip.add_css_class("dim-label")
+
+        action_bar = Gtk.ActionBar()
+        action_bar.pack_start(self._selection)
+        action_bar.pack_end(self._delete_btn)
+        action_bar.pack_end(tip)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(mid)
+        toolbar.add_bottom_bar(action_bar)
+
+        page = Adw.NavigationPage(child=toolbar, title="Results")
+        page.set_tag("results")
+        return page
+
+    def _open_library(self, path: str) -> bool:
+        self._steam_root_path = path
+        if getattr(self, "_results_added", False) is False:
+            self._nav.add(self._results_page)
+            self._results_added = True
+        self._nav.push(self._results_page)
+        self._rescan()
+        return False
+
+    def _rescan(self) -> None:
+        if not self._steam_root_path or self._scanning:
+            return
+        self._scanning = True
+        self._results_stack.set_visible_child_name("scanning")
+        self._spinner.start()
+        self._delete_btn.set_sensitive(False)
+        self._banner.set_revealed(False)
+        self._allow_saves.set_visible(False)
+        self._results_title.set_subtitle(_short_path(self._steam_root_path))
+        self._summary.set_label("Scanning…")
+        self._detail.set_label("Looking for leftover Proton data")
+        root = self._steam_root_path
 
         def worker() -> None:
             result = scan(root, compute_sizes=True, check_saves=True)
@@ -442,126 +406,193 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
         threading.Thread(target=worker, daemon=True).start()
 
     def _apply_scan(self, result: ScanResult) -> bool:
-        self._set_busy(False)
+        self._scanning = False
+        self._spinner.stop()
         self._result = result
-        self._clear_list()
 
         if result.steam_root is None:
-            detail = (
-                result.errors[0]
-                if result.errors
-                else "Browse to a folder that contains steamapps/."
+            self._summary.set_label("Steam library not found")
+            self._detail.set_label(
+                result.errors[0] if result.errors else "Go back and pick another folder."
             )
-            self._show_missing_steam(detail)
+            self._results_stack.set_visible_child_name("empty")
+            self._results_status.set_icon_name("dialog-warning-symbolic")
+            self._results_status.set_title("Can't scan this location")
+            self._results_status.set_description(
+                result.errors[0] if result.errors else "Choose a Steam root."
+            )
+            self._update_selection()
             return False
 
-        self._set_path_display(result.steam_root)
-        orphans = result.reclaimable_entries
+        self._steam_root_path = result.steam_root
+        self._all_orphans = result.reclaimable_entries
+        orphans = self._all_orphans
+        locked = sum(1 for e in orphans if e.save_risk == SaveRisk.POSSIBLE)
         safe_bytes = sum(
             e.size_bytes for e in orphans if e.save_risk != SaveRisk.POSSIBLE
         )
 
+        self._results_title.set_title("Reclaimable leftovers")
+        self._results_title.set_subtitle(_short_path(result.steam_root))
         self._summary.set_label(
             f"{len(orphans)} reclaimable · {format_bytes(result.reclaimable_bytes)}"
         )
         self._detail.set_label(
-            f"{_short_path(result.steam_root)} — "
-            f"{format_bytes(safe_bytes)} safe without save opt-in"
+            f"{format_bytes(safe_bytes)} safe without unlocking save prefixes"
         )
-        self._allow_saves.set_visible(True)
-        self._set_actions_enabled(True)
-        self._refresh_banner()
 
-        if not orphans:
-            self._show_empty_ok()
-            self._set_actions_enabled(False)
-            self._update_selection_summary()
-            return False
+        has_locked = locked > 0
+        self._allow_saves.set_visible(has_locked)
+        if has_locked and not self._allow_saves.get_active():
+            self._banner.set_revealed(True)
+            self._banner.set_title(
+                f"{locked} prefix(es) locked — may contain local saves"
+            )
+        else:
+            self._banner.set_revealed(False)
 
-        self._stack.set_visible_child_name("list")
-        for entry in orphans:
-            row = EntryRow(entry, on_toggle=self._update_selection_summary)
-            row.set_allow_risky(self._allow_saves.get_active())
-            self._rows.append(row)
-            self._list.append(row)
-        self._update_selection_summary()
+        self._rebuild_list()
         return False
 
-    def _on_select_safe(self, _button: Gtk.Button) -> None:
-        if not self._rows:
-            self._toast.add_toast(Adw.Toast.new("Scan a Steam library first"))
+    def _rebuild_list(self) -> None:
+        while child := self._list.get_first_child():
+            self._list.remove(child)
+        self._rows.clear()
+
+        orphans = self._filtered_orphans()
+        if not orphans:
+            self._results_stack.set_visible_child_name("empty")
+            if self._all_orphans:
+                self._results_status.set_icon_name("edit-find-symbolic")
+                self._results_status.set_title("No items in this filter")
+                self._results_status.set_description(
+                    "Try All or another filter."
+                )
+            else:
+                self._results_status.set_icon_name("emblem-ok-symbolic")
+                self._results_status.set_title("Nothing to reclaim")
+                self._results_status.set_description(
+                    "No orphaned prefixes or shader caches found."
+                )
+            self._update_selection()
             return
+
+        self._results_stack.set_visible_child_name("list")
+        allow = self._allow_saves.get_active()
+        for entry in orphans:
+            row = EntryRow(entry, on_toggle=self._update_selection)
+            row.set_allow_risky(allow)
+            self._rows.append(row)
+            self._list.append(row)
+        self._update_selection()
+
+    def _filtered_orphans(self) -> list[ReclaimEntry]:
+        if self._filter == "safe":
+            return [
+                e
+                for e in self._all_orphans
+                if e.save_risk != SaveRisk.POSSIBLE
+            ]
+        if self._filter == "locked":
+            return [
+                e
+                for e in self._all_orphans
+                if e.save_risk == SaveRisk.POSSIBLE
+            ]
+        return list(self._all_orphans)
+
+    def _on_filter(self, name: str) -> None:
+        self._filter = name
+        self._rebuild_list()
+
+    def _on_allow_saves(self, button: Gtk.CheckButton) -> None:
+        allow = button.get_active()
+        for row in self._rows:
+            row.set_allow_risky(allow)
+        if allow:
+            self._banner.set_revealed(False)
+        elif self._result:
+            locked = sum(
+                1
+                for e in self._all_orphans
+                if e.save_risk == SaveRisk.POSSIBLE
+            )
+            if locked:
+                self._banner.set_revealed(True)
+                self._banner.set_title(
+                    f"{locked} prefix(es) locked — may contain local saves"
+                )
+
+    def _on_select_safe(self, *_args) -> None:
         for row in self._rows:
             safe = (
                 row.entry.reclaimable
                 and row.entry.save_risk != SaveRisk.POSSIBLE
             )
             row.check.set_active(safe)
-        self._update_selection_summary()
+        self._update_selection()
         self._toast.add_toast(Adw.Toast.new("Selected safe items only"))
 
-    def _selected_entries(self) -> list[ReclaimEntry]:
+    def _selected(self) -> list[ReclaimEntry]:
         return [row.entry for row in self._rows if row.check.get_active()]
 
-    def _on_clean(self, _button: Gtk.Button, *, dry_run: bool) -> None:
-        selected = self._selected_entries()
+    def _update_selection(self) -> None:
+        selected = self._selected()
+        total = sum(e.size_bytes for e in selected)
+        self._selection.set_label(
+            f"Selected: {len(selected)} · {format_bytes(total)}"
+        )
+        self._delete_btn.set_sensitive(bool(selected) and not self._scanning)
+
+    def _on_delete(self, *_args) -> None:
+        selected = self._selected()
         if not selected:
             self._toast.add_toast(Adw.Toast.new("Nothing selected"))
             return
 
         total = format_bytes(sum(e.size_bytes for e in selected))
-        if dry_run:
-            result = clean_entries(
-                selected,
-                dry_run=True,
-                allow_possible_saves=self._allow_saves.get_active(),
+        lines = []
+        for entry in selected[:6]:
+            kind = (
+                "prefix"
+                if entry.kind == EntryKind.COMPATDATA
+                else "shaders"
             )
-            item_word = "item" if len(result.deleted) == 1 else "items"
-            msg = (
-                f"Dry-run: would free {format_bytes(result.bytes_freed)} "
-                f"from {len(result.deleted)} {item_word}"
+            lines.append(
+                f"• {entry.display_name} ({kind}, {format_bytes(entry.size_bytes)})"
             )
-            if result.skipped:
-                msg += f" ({len(result.skipped)} skipped)"
-            self._toast.add_toast(Adw.Toast.new(msg))
-            return
+        if len(selected) > 6:
+            lines.append(f"• …and {len(selected) - 6} more")
 
-        risky_selected = any(
-            e.save_risk == SaveRisk.POSSIBLE for e in selected
-        )
+        risky = any(e.save_risk == SaveRisk.POSSIBLE for e in selected)
         body = (
-            f"Permanently remove {len(selected)} folders ({total})?\n\n"
-            "Quit Steam first. This cannot be undone."
+            f"Permanently remove {len(selected)} items ({total})?\n\n"
+            + "\n".join(lines)
+            + "\n\nQuit Steam first. This cannot be undone."
         )
-        if risky_selected:
-            body += (
-                "\n\nSelection includes prefixes that may contain local saves."
-            )
+        if risky:
+            body += "\n\nIncludes prefixes that may contain local saves."
 
         dialog = Adw.AlertDialog(
             heading="Delete selected leftovers?",
             body=body,
         )
         dialog.add_response("cancel", "Cancel")
-        dialog.add_response("dry", "Dry-run instead")
         dialog.add_response("delete", "Delete permanently")
         dialog.set_response_appearance(
             "delete", Adw.ResponseAppearance.DESTRUCTIVE
         )
-        dialog.set_default_response("dry")
+        dialog.set_default_response("cancel")
         dialog.set_close_response("cancel")
-        dialog.connect("response", self._on_clean_response, selected)
+        dialog.connect("response", self._on_delete_response, selected)
         dialog.present(self)
 
-    def _on_clean_response(
+    def _on_delete_response(
         self,
         _dialog: Adw.AlertDialog,
         response: str,
         selected: list[ReclaimEntry],
     ) -> None:
-        if response == "dry":
-            self._on_clean(Gtk.Button(), dry_run=True)
-            return
         if response != "delete":
             return
         result = clean_entries(
@@ -570,15 +601,13 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
             allow_possible_saves=self._allow_saves.get_active(),
         )
         item_word = "item" if len(result.deleted) == 1 else "items"
-        msg = (
-            f"Freed {format_bytes(result.bytes_freed)} "
-            f"from {len(result.deleted)} {item_word}"
+        self._toast.add_toast(
+            Adw.Toast.new(
+                f"Freed {format_bytes(result.bytes_freed)} "
+                f"from {len(result.deleted)} {item_word}"
+            )
         )
-        self._toast.add_toast(Adw.Toast.new(msg))
-        self._on_scan(_button=Gtk.Button())
-
-    def _set_busy(self, busy: bool) -> None:
-        self.set_sensitive(not busy)
+        self._rescan()
 
 
 class SteamReclaimApp(Adw.Application):
