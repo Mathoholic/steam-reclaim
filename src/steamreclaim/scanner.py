@@ -34,14 +34,24 @@ def scan(
     root = discover_steam_root(steam_root)
     errors: list[str] = []
     if root is None:
+        if steam_root:
+            tried = str(Path(steam_root).expanduser())
+            msg = (
+                f"No Steam library at “{tried}”. "
+                "Choose the folder that contains a steamapps/ directory "
+                "(for example ~/.local/share/Steam)."
+            )
+        else:
+            msg = (
+                "Steam installation not found. Browse to your Steam root "
+                "(the folder that contains steamapps/), or set "
+                "STEAM_RECLAIM_ROOT."
+            )
         return ScanResult(
             steam_root=None,
             libraries=[],
             entries=[],
-            errors=[
-                "Steam installation not found. Pass --steam-root or set "
-                "STEAM_RECLAIM_ROOT."
-            ],
+            errors=[msg],
         )
 
     libraries = load_libraries(root)
