@@ -114,6 +114,7 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
         self._filter = "all"  # all | safe | locked
         self._scanning = False
         self._results_added = False
+        self._candidate_rows: list[Adw.ActionRow] = []
 
         self._nav = Adw.NavigationView()
         self._landing_page = self._build_landing_page()
@@ -196,9 +197,11 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
         return page
 
     def _refresh_landing(self) -> None:
-        # Clear previous candidate rows (keep group, re-add)
-        while row := self._landing_group.get_first_child():
+        # PreferencesGroup's first child is an internal GtkBox — never
+        # remove via get_first_child(). Only remove rows we added.
+        for row in self._candidate_rows:
             self._landing_group.remove(row)
+        self._candidate_rows.clear()
 
         candidates = list_steam_candidates()
         if not candidates:
@@ -218,6 +221,7 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
             path = lib.path
             row.connect("activated", lambda _r, p=path: self._open_library(p))
             self._landing_group.add(row)
+            self._candidate_rows.append(row)
 
     def _on_browse_other(self, *_args) -> None:
         dialog = Gtk.FileDialog(title="Select Steam root (contains steamapps/)")
