@@ -8,3 +8,4 @@ dist/
 build/
 *.AppImage
 .flatpak-builder/
+.flatpak-build/

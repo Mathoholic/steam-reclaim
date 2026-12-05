@@ -2,7 +2,7 @@
 Name=Steam Reclaim
 GenericName=Steam storage cleaner
 Comment=Reclaim disk space from leftover Steam Proton prefixes and shader caches
-Exec=steam-reclaim --gui
+Exec=steam-reclaim-gui
 Icon=io.github.Mathoholic.SteamReclaim
 Terminal=false
 Type=Application

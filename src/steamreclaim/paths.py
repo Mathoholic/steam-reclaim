@@ -8,7 +8,7 @@ from pathlib import Path
 from steamreclaim.models import SteamLibrary
 from steamreclaim.vdf import parse_file
 
-# Common Steam roots on Linux (native + Flatpak)
+# Common Steam roots on Linux (native + Flatpak + Snap)
 CANDIDATE_ROOTS = (
     Path.home() / ".local" / "share" / "Steam",
     Path.home() / ".steam" / "steam",
@@ -26,6 +26,9 @@ CANDIDATE_ROOTS = (
     / "com.valvesoftware.Steam"
     / ".steam"
     / "steam",
+    # Ubuntu Software / Snap Steam
+    Path.home() / "snap" / "steam" / "common" / ".local" / "share" / "Steam",
+    Path.home() / "snap" / "steam" / "common" / ".steam" / "steam",
 )
 
 # Built-in / runtime AppIDs that must never be cleaned
@@ -38,6 +41,7 @@ PROTECTED_APPIDS = frozenset(
         "1628350",  # Steam Linux Runtime - Scout?
         "1493710",  # Proton Experimental (tool)
         "2180100",  # Steam Linux Runtime 3.0 (sniper-ish)
+        "4183110",  # Steam Linux Runtime 4.0
     }
 )
 
@@ -56,6 +60,8 @@ def label_for_steam_root(path: Path) -> str:
     text = str(path)
     if "com.valvesoftware.Steam" in text:
         return "Flatpak Steam"
+    if "/snap/steam/" in text or text.startswith(str(Path.home() / "snap" / "steam")):
+        return "Snap Steam"
     if "/.steam/" in text or text.endswith("/.steam/steam"):
         return "Steam (symlink)"
     return "Steam"

@@ -1,21 +1,31 @@
-# Draft Flatpak manifest — build after the repo is public on GitHub/Flathub.
+# Local build (from repo root):
+#   flatpak run org.flatpak.Builder --user --install --force-clean --disable-rofiles-fuse \
+#     .flatpak-build flatpak/io.github.Mathoholic.SteamReclaim.yml
+#   flatpak run io.github.Mathoholic.SteamReclaim
+#
+# Requires: org.flatpak.Builder, org.gnome.Sdk//49, org.gnome.Platform//49
 app-id: io.github.Mathoholic.SteamReclaim
 runtime: org.gnome.Platform
-runtime-version: "47"
+runtime-version: "49"
 sdk: org.gnome.Sdk
-command: steam-reclaim
+command: steam-reclaim-gui
 finish-args:
   - --share=ipc
   - --socket=fallback-x11
   - --socket=wayland
   - --device=dri
-  # Steam libraries live under the home directory (native + Flatpak Steam)
+  # home covers native ~/.local/share/Steam but NOT other Flatpak apps' data
   - --filesystem=home
+  - --filesystem=xdg-data/Steam:create
+  # Flatpak Steam keeps libraries under its own app dir
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:create
+  # Snap Steam (Ubuntu Software)
+  - --filesystem=~/snap/steam:ro
 modules:
   - name: steam-reclaim
     buildsystem: simple
     build-commands:
-      - pip3 install --verbose --prefix=${FLATPAK_DEST} .
+      - pip3 install --verbose --prefix=${FLATPAK_DEST} --no-build-isolation .
       - install -Dm644 data/io.github.Mathoholic.SteamReclaim.desktop
           ${FLATPAK_DEST}/share/applications/io.github.Mathoholic.SteamReclaim.desktop
       - install -Dm644 data/io.github.Mathoholic.SteamReclaim.metainfo.xml

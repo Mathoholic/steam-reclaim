@@ -81,9 +81,30 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Flatpak (preview)
+## Flatpak (local)
 
-See [`flatpak/io.github.Mathoholic.SteamReclaim.yml`](flatpak/io.github.Mathoholic.SteamReclaim.yml) for a draft manifest. App ID: `io.github.Mathoholic.SteamReclaim`.
+App ID: `io.github.Mathoholic.SteamReclaim`.
+
+```bash
+# One-time tooling
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install -y --user flathub org.flatpak.Builder org.gnome.Platform//49 org.gnome.Sdk//49
+
+# Build + install from this repo
+flatpak run org.flatpak.Builder --user --install --force-clean --disable-rofiles-fuse \
+  .flatpak-build flatpak/io.github.Mathoholic.SteamReclaim.yml
+
+# Run (also searchable in the app grid after install)
+flatpak run io.github.Mathoholic.SteamReclaim
+```
+
+CLI inside the Flatpak:
+
+```bash
+flatpak run --command=steam-reclaim io.github.Mathoholic.SteamReclaim --steam-root ~/.var/app/com.valvesoftware.Steam/.local/share/Steam
+```
+
+Flathub submission is the next packaging step after local testing.
 
 Repo: [github.com/Mathoholic/steam-reclaim](https://github.com/Mathoholic/steam-reclaim)
 
