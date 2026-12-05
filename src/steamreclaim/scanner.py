@@ -18,6 +18,7 @@ from steamreclaim.paths import (
     load_libraries,
     shortcuts_appids,
 )
+from steamreclaim.names import fetch_store_names
 from steamreclaim.saves import assess_prefix_saves
 from steamreclaim.size import dir_size_bytes
 from steamreclaim.vdf import parse_file
@@ -28,6 +29,7 @@ def scan(
     *,
     compute_sizes: bool = True,
     check_saves: bool = True,
+    resolve_names: bool = True,
 ) -> ScanResult:
     root = discover_steam_root(steam_root)
     errors: list[str] = []
@@ -110,6 +112,25 @@ def scan(
                     entry.save_risk = SaveRisk.NONE
 
                 entries.append(entry)
+
+    if resolve_names:
+        missing = [
+            e.appid
+            for e in entries
+            if e.reclaimable and not e.game_name and e.appid.isdigit()
+        ]
+        unique_missing: list[str] = []
+        seen: set[str] = set()
+        for appid in missing:
+            if appid not in seen:
+                seen.add(appid)
+                unique_missing.append(appid)
+        if unique_missing:
+            fetched = fetch_store_names(unique_missing)
+            if fetched:
+                for entry in entries:
+                    if not entry.game_name and entry.appid in fetched:
+                        entry.game_name = fetched[entry.appid]
 
     entries.sort(
         key=lambda e: (not e.reclaimable, -e.size_bytes, e.display_name.lower())

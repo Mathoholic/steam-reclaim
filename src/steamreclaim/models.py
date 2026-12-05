@@ -49,10 +49,14 @@ class ReclaimEntry:
         if self.game_name:
             return self.game_name
         if self.is_non_steam:
-            return f"Non-Steam shortcut ({self.appid})"
+            return "Non-Steam shortcut"
         if self.is_runtime:
-            return f"Steam runtime ({self.appid})"
-        return f"Unknown app ({self.appid})"
+            return "Steam runtime"
+        if self.kind == EntryKind.SHADERCACHE:
+            return "Orphan shader cache" if self.orphan else "Shader cache"
+        if self.orphan:
+            return "Orphan Proton prefix"
+        return f"App {self.appid}"
 
 
 @dataclass
