@@ -27,7 +27,7 @@ from steamreclaim.paths import list_steam_candidates  # noqa: E402
 from steamreclaim.scanner import scan  # noqa: E402
 from steamreclaim.size import format_bytes  # noqa: E402
 
-APP_ID = "io.github.Mathoholic.SteamReclaim"
+APP_ID = "io.github.Mathoholic.steam-reclaim"
 APP_NAME = "Steam Reclaim"
 WEBSITE = "https://github.com/Mathoholic/steam-reclaim"
 ISSUE_URL = f"{WEBSITE}/issues"

@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.Mathoholic.SteamReclaim</id>
+  <id>io.github.Mathoholic.steam-reclaim</id>
   <name>Steam Reclaim</name>
   <summary>Reclaim disk space from leftover Steam Proton data</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer_name>Mathoholic</developer_name>
+  <developer id="io.github.mathoholic">
+    <name>Mathoholic</name>
+  </developer>
   <url type="homepage">https://github.com/Mathoholic/steam-reclaim</url>
   <url type="bugtracker">https://github.com/Mathoholic/steam-reclaim/issues</url>
+  <url type="vcs-browser">https://github.com/Mathoholic/steam-reclaim</url>
   <description>
     <p>
       Steam Reclaim finds orphaned Proton prefixes and shader caches left behind
@@ -20,31 +23,40 @@
       shortcuts are never removed. The CLI keeps dry-run as the default for scripts.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.Mathoholic.SteamReclaim.desktop</launchable>
-  <icon type="stock">io.github.Mathoholic.SteamReclaim</icon>
+  <launchable type="desktop-id">io.github.Mathoholic.steam-reclaim.desktop</launchable>
+  <provides>
+    <binary>steam-reclaim</binary>
+    <binary>steam-reclaim-gui</binary>
+  </provides>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/01-landing.png</image>
       <caption>Detected Steam libraries on the landing page</caption>
+      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/01-landing.png</image>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/02-results.png</image>
       <caption>Reclaimable leftovers with sizes and Safe / Locked filters</caption>
+      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/02-results.png</image>
     </screenshot>
   </screenshots>
   <categories>
     <category>Utility</category>
     <category>System</category>
   </categories>
+  <keywords>
+    <keyword>Steam</keyword>
+    <keyword>Proton</keyword>
+    <keyword>disk</keyword>
+    <keyword>cleanup</keyword>
+  </keywords>
   <recommends>
     <control>pointing</control>
     <control>keyboard</control>
   </recommends>
-  <content_rating type="oars-1.1" />
+  <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.0" date="2026-12-06">
       <description>
-        <p>Initial release: scan, GUI, safe delete, About dialog, and app icon.</p>
+        <p>Initial release: scan, GUI, safe delete, About dialog, app icon, and Flatpak packaging.</p>
       </description>
     </release>
   </releases>
