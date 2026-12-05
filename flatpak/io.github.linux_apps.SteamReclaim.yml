@@ -1,0 +1,25 @@
+# Draft Flatpak manifest — build after the repo is public on GitHub/Flathub.
+app-id: io.github.linux_apps.SteamReclaim
+runtime: org.gnome.Platform
+runtime-version: "47"
+sdk: org.gnome.Sdk
+command: steam-reclaim
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  # Steam libraries live under the home directory (native + Flatpak Steam)
+  - --filesystem=home
+modules:
+  - name: steam-reclaim
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --prefix=${FLATPAK_DEST} .
+      - install -Dm644 data/io.github.linux_apps.SteamReclaim.desktop
+          ${FLATPAK_DEST}/share/applications/io.github.linux_apps.SteamReclaim.desktop
+      - install -Dm644 data/io.github.linux_apps.SteamReclaim.metainfo.xml
+          ${FLATPAK_DEST}/share/metainfo/io.github.linux_apps.SteamReclaim.metainfo.xml
+    sources:
+      - type: dir
+        path: ..

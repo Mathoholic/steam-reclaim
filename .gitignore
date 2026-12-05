@@ -1,0 +1,10 @@
+.venv/
+.test-steam/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+*.AppImage
+.flatpak-builder/
