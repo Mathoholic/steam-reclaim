@@ -9,7 +9,7 @@ description = "Reclaim disk space from orphaned Steam Proton prefixes and shader
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }
-authors = [{ name = "linux-apps" }]
+authors = [{ name = "Mathoholic" }]
 keywords = ["steam", "proton", "linux", "disk", "cleanup"]
 classifiers = [
   "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",

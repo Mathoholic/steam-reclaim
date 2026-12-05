@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.linux_apps.SteamReclaim</id>
+  <id>io.github.Mathoholic.SteamReclaim</id>
   <name>Steam Reclaim</name>
   <summary>Reclaim disk space from leftover Steam Proton data</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer_name>linux-apps</developer_name>
+  <developer_name>Mathoholic</developer_name>
+  <url type="homepage">https://github.com/Mathoholic/steam-reclaim</url>
+  <url type="bugtracker">https://github.com/Mathoholic/steam-reclaim/issues</url>
   <description>
     <p>
       Steam Reclaim finds orphaned Proton prefixes and shader caches left behind
@@ -14,7 +16,7 @@
     </p>
     <p>Dry-run is the default. Installed games, runtimes, and Non-Steam shortcuts are never removed.</p>
   </description>
-  <launchable type="desktop-id">io.github.linux_apps.SteamReclaim.desktop</launchable>
+  <launchable type="desktop-id">io.github.Mathoholic.SteamReclaim.desktop</launchable>
   <categories>
     <category>Utility</category>
     <category>System</category>

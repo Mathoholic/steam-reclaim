@@ -73,7 +73,9 @@ pytest
 
 ## Flatpak (preview)
 
-See [`flatpak/`](flatpak/) for a draft manifest. Flathub submission needs a public GitHub repo and host filesystem permissions to read Steam libraries (`--filesystem=home` or specific Steam paths).
+See [`flatpak/io.github.Mathoholic.SteamReclaim.yml`](flatpak/io.github.Mathoholic.SteamReclaim.yml) for a draft manifest. App ID: `io.github.Mathoholic.SteamReclaim`.
+
+Repo: [github.com/Mathoholic/steam-reclaim](https://github.com/Mathoholic/steam-reclaim)
 
 ## License
 

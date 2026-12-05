@@ -269,7 +269,7 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
 
 class SteamReclaimApp(Adw.Application):
     def __init__(self, steam_root: str | None = None):
-        super().__init__(application_id="io.github.linux_apps.SteamReclaim")
+        super().__init__(application_id="io.github.Mathoholic.SteamReclaim")
         self.steam_root = steam_root
         self.window: SteamReclaimWindow | None = None
 
