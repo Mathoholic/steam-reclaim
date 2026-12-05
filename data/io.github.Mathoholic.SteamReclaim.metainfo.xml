@@ -14,9 +14,24 @@
       after uninstalling Steam games on Linux. It shows sizes, warns about
       possible local saves, and deletes only what you confirm.
     </p>
-    <p>Dry-run is the default. Installed games, runtimes, and Non-Steam shortcuts are never removed.</p>
+    <p>
+      Pick a detected Steam library, review reclaimable leftovers, then delete
+      with an explicit confirmation. Installed games, runtimes, and Non-Steam
+      shortcuts are never removed. The CLI keeps dry-run as the default for scripts.
+    </p>
   </description>
   <launchable type="desktop-id">io.github.Mathoholic.SteamReclaim.desktop</launchable>
+  <icon type="stock">io.github.Mathoholic.SteamReclaim</icon>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/01-landing.png</image>
+      <caption>Detected Steam libraries on the landing page</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Mathoholic/steam-reclaim/main/data/screenshots/02-results.png</image>
+      <caption>Reclaimable leftovers with sizes and Safe / Locked filters</caption>
+    </screenshot>
+  </screenshots>
   <categories>
     <category>Utility</category>
     <category>System</category>
@@ -29,7 +44,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-06">
       <description>
-        <p>Initial release: scan, dry-run, GUI, and safe delete.</p>
+        <p>Initial release: scan, GUI, safe delete, About dialog, and app icon.</p>
       </description>
     </release>
   </releases>

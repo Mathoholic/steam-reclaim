@@ -15,6 +15,7 @@ gi.require_version("Gio", "2.0")
 
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
+from steamreclaim import __version__  # noqa: E402
 from steamreclaim.cleaner import clean_entries  # noqa: E402
 from steamreclaim.models import (  # noqa: E402
     EntryKind,
@@ -25,6 +26,26 @@ from steamreclaim.models import (  # noqa: E402
 from steamreclaim.paths import list_steam_candidates  # noqa: E402
 from steamreclaim.scanner import scan  # noqa: E402
 from steamreclaim.size import format_bytes  # noqa: E402
+
+APP_ID = "io.github.Mathoholic.SteamReclaim"
+APP_NAME = "Steam Reclaim"
+WEBSITE = "https://github.com/Mathoholic/steam-reclaim"
+ISSUE_URL = f"{WEBSITE}/issues"
+
+
+def _ensure_icon_search_path() -> None:
+    """Make bundled hicolor icons visible during editable / source runs."""
+    from gi.repository import Gdk
+
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    theme = Gtk.IconTheme.get_for_display(display)
+    here = Path(__file__).resolve()
+    # src/steamreclaim/gui.py → <repo>/data/icons
+    candidate = here.parents[2] / "data" / "icons"
+    if candidate.is_dir():
+        theme.add_search_path(str(candidate))
 
 
 def _short_path(path: str) -> str:
@@ -105,8 +126,9 @@ class EntryRow(Adw.ActionRow):
 
 class SteamReclaimWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, steam_root: str | None = None):
-        super().__init__(application=app, title="Steam Reclaim")
+        super().__init__(application=app, title=APP_NAME)
         self.set_default_size(840, 640)
+        self.set_icon_name(APP_ID)
         self._rows: list[EntryRow] = []
         self._all_orphans: list[ReclaimEntry] = []
         self._result: ScanResult | None = None
@@ -134,16 +156,29 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
             if (root / "steamapps").is_dir():
                 GLib.idle_add(self._open_library, str(root.resolve()))
 
+    def _make_menu_button(self) -> Gtk.MenuButton:
+        menu = Gio.Menu()
+        menu.append("Keyboard Shortcuts", "app.shortcuts")
+        menu.append("About Steam Reclaim", "app.about")
+        menu.append("Quit", "app.quit")
+        button = Gtk.MenuButton(
+            icon_name="open-menu-symbolic",
+            tooltip_text="Main menu",
+            menu_model=menu,
+        )
+        return button
+
     # --- Landing ---------------------------------------------------------
 
     def _build_landing_page(self) -> Adw.NavigationPage:
         header = Adw.HeaderBar()
         header.set_title_widget(
             Adw.WindowTitle(
-                title="Steam Reclaim",
+                title=APP_NAME,
                 subtitle="Free leftover Proton data",
             )
         )
+        header.pack_end(self._make_menu_button())
 
         self._landing_group = Adw.PreferencesGroup()
         self._landing_group.set_title("Steam libraries")
@@ -163,7 +198,7 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
         )
 
         self._landing_status = Adw.StatusPage(
-            icon_name="folder-saved-search-symbolic",
+            icon_name=f"{APP_ID}-symbolic",
             title="No Steam install found",
             description=(
                 "Install Steam, or browse to the folder that contains "
@@ -264,6 +299,7 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
         select_safe = Gtk.Button(label="Select safe")
         select_safe.add_css_class("flat")
         select_safe.connect("clicked", self._on_select_safe)
+        header.pack_end(self._make_menu_button())
         header.pack_end(select_safe)
 
         self._banner = Adw.Banner()
@@ -616,19 +652,81 @@ class SteamReclaimWindow(Adw.ApplicationWindow):
 
 class SteamReclaimApp(Adw.Application):
     def __init__(self, steam_root: str | None = None):
-        super().__init__(application_id="io.github.Mathoholic.SteamReclaim")
+        super().__init__(application_id=APP_ID)
         self.steam_root = steam_root
         self.window: SteamReclaimWindow | None = None
+
+    def do_startup(self) -> None:  # noqa: N802
+        Adw.Application.do_startup(self)
+        _ensure_icon_search_path()
+        self._install_actions()
 
     def do_activate(self) -> None:  # noqa: N802
         if self.window is None:
             self.window = SteamReclaimWindow(self, steam_root=self.steam_root)
         self.window.present()
 
+    def _install_actions(self) -> None:
+        about = Gio.SimpleAction.new("about", None)
+        about.connect("activate", self._on_about)
+        self.add_action(about)
+
+        shortcuts = Gio.SimpleAction.new("shortcuts", None)
+        shortcuts.connect("activate", self._on_shortcuts)
+        self.add_action(shortcuts)
+
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_action)
+
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        self.set_accels_for_action("app.shortcuts", ["<Control>question"])
+
+    def _on_about(self, *_args) -> None:
+        dialog = Adw.AboutDialog(
+            application_name=APP_NAME,
+            application_icon=APP_ID,
+            developer_name="Mathoholic",
+            version=__version__,
+            website=WEBSITE,
+            issue_url=ISSUE_URL,
+            license_type=Gtk.License.GPL_3_0,
+            comments=(
+                "Free disk space from leftover Steam Proton prefixes "
+                "and shader caches."
+            ),
+        )
+        dialog.set_developers(["Mathoholic"])
+        dialog.add_link("Source Code", WEBSITE)
+        parent = self.window if self.window is not None else None
+        dialog.present(parent)
+
+    def _on_shortcuts(self, *_args) -> None:
+        dialog = Adw.ShortcutsDialog()
+        general = Adw.ShortcutsSection(title="General")
+        general.add(
+            Adw.ShortcutsItem(title="Keyboard Shortcuts", accelerator="<Control>question")
+        )
+        general.add(Adw.ShortcutsItem(title="Quit", accelerator="<Control>q"))
+        dialog.add(general)
+
+        library = Adw.ShortcutsSection(title="Library")
+        library.add(
+            Adw.ShortcutsItem(
+                title="Open main menu",
+                accelerator="F10",
+            )
+        )
+        dialog.add(library)
+
+        parent = self.window if self.window is not None else None
+        dialog.present(parent)
+
 
 def main(
     argv: list[str] | None = None, steam_root: str | None = None
 ) -> int:
+    _ensure_icon_search_path()
     app = SteamReclaimApp(steam_root=steam_root)
     if argv is None:
         argv = [sys.argv[0]]

@@ -2,6 +2,13 @@
 
 **Free disk space from leftover Steam Proton prefixes and shader caches on Linux.**
 
+<p align="center">
+  <img src="data/screenshots/01-landing.png" alt="Landing page with detected Steam libraries" width="720">
+</p>
+<p align="center">
+  <img src="data/screenshots/02-results.png" alt="Results list of reclaimable leftovers" width="720">
+</p>
+
 When you uninstall a Steam game, Steam often leaves behind:
 
 - `steamapps/compatdata/<id>` — Proton/Wine prefix (fake Windows drive)
@@ -15,9 +22,10 @@ Those folders are named by numbers, grow quietly, and can waste **many gigabytes
 - Scans all libraries from `libraryfolders.vdf`
 - Labels leftovers as reclaimable orphans vs keep (installed / runtime / Non-Steam)
 - Shader caches treated as safe; Proton prefixes checked for possible saves
-- **Dry-run by default** (CLI and GUI)
-- GTK4 + libadwaita GUI
-- Flatpak-ready packaging metadata
+- GUI: review list + confirmed delete (no Dry-run button)
+- CLI: dry-run by default until `--yes`
+- GTK4 + libadwaita GUI with About dialog and keyboard shortcuts
+- Flatpak-ready packaging metadata + app icon
 
 ## Quick start
 

@@ -20,6 +20,16 @@ modules:
           ${FLATPAK_DEST}/share/applications/io.github.Mathoholic.SteamReclaim.desktop
       - install -Dm644 data/io.github.Mathoholic.SteamReclaim.metainfo.xml
           ${FLATPAK_DEST}/share/metainfo/io.github.Mathoholic.SteamReclaim.metainfo.xml
+      - install -Dm644 data/icons/hicolor/scalable/apps/io.github.Mathoholic.SteamReclaim.svg
+          ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.Mathoholic.SteamReclaim.svg
+      - install -Dm644 data/icons/hicolor/symbolic/apps/io.github.Mathoholic.SteamReclaim-symbolic.svg
+          ${FLATPAK_DEST}/share/icons/hicolor/symbolic/apps/io.github.Mathoholic.SteamReclaim-symbolic.svg
+      - install -Dm644 data/icons/hicolor/128x128/apps/io.github.Mathoholic.SteamReclaim.png
+          ${FLATPAK_DEST}/share/icons/hicolor/128x128/apps/io.github.Mathoholic.SteamReclaim.png
+      - install -Dm644 data/icons/hicolor/256x256/apps/io.github.Mathoholic.SteamReclaim.png
+          ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/io.github.Mathoholic.SteamReclaim.png
+      - install -Dm644 data/icons/hicolor/512x512/apps/io.github.Mathoholic.SteamReclaim.png
+          ${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/io.github.Mathoholic.SteamReclaim.png
     sources:
       - type: dir
         path: ..

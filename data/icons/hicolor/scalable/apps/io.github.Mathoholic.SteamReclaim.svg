@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="disk" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <!-- App tile -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#tile)"/>
+  <!-- Disk platter -->
+  <circle cx="64" cy="68" r="34" fill="url(#disk)"/>
+  <circle cx="64" cy="68" r="22" fill="none" stroke="#94A3B8" stroke-width="3.5"/>
+  <circle cx="64" cy="68" r="8" fill="#CBD5E1"/>
+  <circle cx="64" cy="68" r="3.5" fill="#0F172A"/>
+  <!-- Reclaim / free-space arrow -->
+  <path d="M64 22 L80 42 H70 V58 H58 V42 H48 Z" fill="#F8FAFC"/>
+  <!-- Subtle leftover blocks being cleared -->
+  <rect x="86" y="78" width="10" height="10" rx="2" fill="#FDE68A" opacity="0.9"/>
+  <rect x="30" y="84" width="8" height="8" rx="2" fill="#FCA5A5" opacity="0.85"/>
+</svg>
