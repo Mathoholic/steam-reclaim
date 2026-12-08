@@ -100,7 +100,17 @@ flatpak run org.flatpak.Builder --user --install --force-clean --disable-rofiles
 ./scripts/build-flatpak-bundle.sh
 ```
 
-Tagged releases also build the bundle in CI (`.github/workflows/release-flatpak.yml`).
+To cut a release locally (then attach the bundle with `gh release create` /
+`gh release upload`):
+
+```bash
+git tag -a v0.1.x -m "Steam Reclaim v0.1.x"
+./scripts/build-flatpak-bundle.sh
+gh release create v0.1.x dist/io.github.Mathoholic.steam-reclaim.flatpak \
+  dist/io.github.Mathoholic.steam-reclaim-0.1.x.flatpak --latest
+```
+
+CI workflow: `.github/workflows/release-flatpak.yml` (re-enable once Actions runners start jobs on this repo).
 
 ## Development
 
