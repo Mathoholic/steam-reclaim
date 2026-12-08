@@ -1,0 +1,83 @@
+name: Release Flatpak
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (e.g. v0.1.1). Leave empty to use the current ref."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  flatpak-bundle:
+    name: Build and publish Flatpak bundle
+    runs-on: ubuntu-latest
+    # Flatpak Builder needs privileged container for bubblewrap
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-49
+      options: --privileged
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag != '' && inputs.tag || github.ref }}
+
+      - name: Build Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: io.github.Mathoholic.steam-reclaim.flatpak
+          manifest-path: flatpak/io.github.Mathoholic.steam-reclaim.yml
+          branch: master
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: false
+
+      - name: Name versioned bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
+            VERSION="${{ inputs.tag }}"
+          fi
+          SAFE="${VERSION#v}"
+          SRC="io.github.Mathoholic.steam-reclaim.flatpak"
+          DEST="io.github.Mathoholic.steam-reclaim-${SAFE}.flatpak"
+          test -f "$SRC"
+          cp -f "$SRC" "$DEST"
+          ls -lh "$SRC" "$DEST"
+          echo "stable=$SRC" >> "$GITHUB_OUTPUT"
+          echo "versioned=$DEST" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.bundle.outputs.version }}
+          name: Steam Reclaim ${{ steps.bundle.outputs.version }}
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            1. Download `io.github.Mathoholic.steam-reclaim.flatpak` below.
+            2. Install (needs the Flathub remote for the GNOME runtime):
+
+            ```bash
+            flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+            flatpak install --user ./io.github.Mathoholic.steam-reclaim.flatpak
+            flatpak run io.github.Mathoholic.steam-reclaim
+            ```
+
+            After install, **Steam Reclaim** also appears in your app menu.
+
+            Flathub store listing is paused for now; this GitHub Release is the supported install path.
+          files: |
+            ${{ steps.bundle.outputs.stable }}
+            ${{ steps.bundle.outputs.versioned }}

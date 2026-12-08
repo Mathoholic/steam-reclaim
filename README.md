@@ -16,6 +16,31 @@ When you uninstall a Steam game, Steam often leaves behind:
 
 Those folders are named by numbers, grow quietly, and can waste **many gigabytes**. Steam Reclaim finds them, shows real sizes, warns about possible local saves, and deletes only what you confirm.
 
+## Install (recommended)
+
+Download the latest **`.flatpak`** from
+[Releases](https://github.com/Mathoholic/steam-reclaim/releases), then:
+
+```bash
+# One-time: Flathub remote (for the GNOME runtime)
+flatpak remote-add --user --if-not-exists flathub \
+  https://dl.flathub.org/repo/flathub.flatpakrepo
+
+# Install the downloaded bundle (adjust the path if needed)
+flatpak install --user ./io.github.Mathoholic.steam-reclaim.flatpak
+
+# Run — also searchable as “Steam Reclaim” in your app menu
+flatpak run io.github.Mathoholic.steam-reclaim
+```
+
+CLI inside the Flatpak:
+
+```bash
+flatpak run --command=steam-reclaim io.github.Mathoholic.steam-reclaim
+```
+
+**Flathub:** store listing is paused for now. Use GitHub Releases above.
+
 ## Features
 
 - Auto-detects native and Flatpak Steam installs
@@ -25,39 +50,7 @@ Those folders are named by numbers, grow quietly, and can waste **many gigabytes
 - GUI: review list + confirmed delete (no Dry-run button)
 - CLI: dry-run by default until `--yes`
 - GTK4 + libadwaita GUI with About dialog and keyboard shortcuts
-- Flatpak-ready packaging metadata + app icon
-
-## Quick start
-
-```bash
-# From this repo — use --system-site-packages so the GUI can import system gi/GTK
-python3 -m venv --system-site-packages .venv
-source .venv/bin/activate
-pip install -e .
-
-# GUI also needs (Debian/Ubuntu):
-# sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1
-
-# List leftovers (auto-detect Steam)
-steam-reclaim
-
-# Or point at a Steam root
-steam-reclaim --steam-root ~/.local/share/Steam
-
-# Dry-run cleanup plan
-steam-reclaim --clean
-
-# Actually delete safe orphans (skips possible-save prefixes unless allowed)
-steam-reclaim --clean --yes
-steam-reclaim --clean --yes --allow-possible-saves
-
-# GUI — pick a detected Steam library, review leftovers, then Delete selected…
-steam-reclaim --gui
-# or open a library directly
-steam-reclaim --gui --steam-root ~/.local/share/Steam
-```
-
-The GUI uses a landing page of detected Steam installs (no path typing required). The results list is the non-destructive preview; **Delete selected…** asks for a specific confirmation. CLI `--clean` without `--yes` remains a dry-run for scripts.
+- Flatpak packaging + GitHub Release bundles
 
 ## Safety
 
@@ -72,6 +65,43 @@ The GUI uses a landing page of detected Steam installs (no path typing required)
 
 Always quit Steam before deleting prefixes.
 
+## From source (developers)
+
+```bash
+# Use --system-site-packages so the GUI can import system gi/GTK
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -e .
+
+# GUI also needs (Debian/Ubuntu):
+# sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1
+
+steam-reclaim                 # list leftovers
+steam-reclaim --clean         # dry-run plan
+steam-reclaim --clean --yes   # delete safe orphans
+steam-reclaim --gui
+```
+
+### Local Flatpak build
+
+App ID: `io.github.Mathoholic.steam-reclaim`.
+
+```bash
+flatpak remote-add --user --if-not-exists flathub \
+  https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install -y --user flathub org.flatpak.Builder \
+  org.gnome.Platform//49 org.gnome.Sdk//49
+
+# Install into your user Flatpak remotes from this repo
+flatpak run org.flatpak.Builder --user --install --force-clean --disable-rofiles-fuse \
+  .flatpak-build flatpak/io.github.Mathoholic.steam-reclaim.yml
+
+# Or produce a Release-style .flatpak bundle
+./scripts/build-flatpak-bundle.sh
+```
+
+Tagged releases also build the bundle in CI (`.github/workflows/release-flatpak.yml`).
+
 ## Development
 
 ```bash
@@ -81,30 +111,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Flatpak (local)
-
-App ID: `io.github.Mathoholic.steam-reclaim`.
-
-```bash
-# One-time tooling
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install -y --user flathub org.flatpak.Builder org.gnome.Platform//49 org.gnome.Sdk//49
-
-# Build + install from this repo
-flatpak run org.flatpak.Builder --user --install --force-clean --disable-rofiles-fuse \
-  .flatpak-build flatpak/io.github.Mathoholic.steam-reclaim.yml
-
-# Run (also searchable in the app grid after install)
-flatpak run io.github.Mathoholic.steam-reclaim
-```
-
-CLI inside the Flatpak:
-
-```bash
-flatpak run --command=steam-reclaim io.github.Mathoholic.steam-reclaim --steam-root ~/.var/app/com.valvesoftware.Steam/.local/share/Steam
-```
-
-Flathub: see [`FLATHUB.md`](FLATHUB.md) and the submission manifest under [`flatpak/flathub/`](flatpak/flathub/).
+Flathub notes (paused): [`FLATHUB.md`](FLATHUB.md).
 
 Repo: [github.com/Mathoholic/steam-reclaim](https://github.com/Mathoholic/steam-reclaim)
 

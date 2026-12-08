@@ -9,3 +9,6 @@ build/
 *.AppImage
 .flatpak-builder/
 .flatpak-build/
+.flatpak-bundle-build/
+.flatpak-bundle-repo/
+*.flatpak

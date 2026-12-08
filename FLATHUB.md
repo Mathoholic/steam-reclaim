@@ -1,5 +1,9 @@
 # Flathub submission checklist
 
+**Status:** paused. Ship to users via
+[GitHub Releases](https://github.com/Mathoholic/steam-reclaim/releases)
+(`.flatpak` bundle) until there is longer real-world use / history.
+
 App ID: `io.github.Mathoholic.steam-reclaim`  
 Upstream: https://github.com/Mathoholic/steam-reclaim  
 Submission manifest (copy this file into the Flathub PR):  

@@ -11,6 +11,7 @@
   <url type="homepage">https://github.com/Mathoholic/steam-reclaim</url>
   <url type="bugtracker">https://github.com/Mathoholic/steam-reclaim/issues</url>
   <url type="vcs-browser">https://github.com/Mathoholic/steam-reclaim</url>
+  <url type="download">https://github.com/Mathoholic/steam-reclaim/releases</url>
   <description>
     <p>
       Steam Reclaim finds orphaned Proton prefixes and shader caches left behind
@@ -54,6 +55,11 @@
   </recommends>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-08">
+      <description>
+        <p>GitHub Releases Flatpak bundle install path; download URL in app metadata.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-06">
       <description>
         <p>Initial release: scan, GUI, safe delete, About dialog, app icon, and Flatpak packaging.</p>
